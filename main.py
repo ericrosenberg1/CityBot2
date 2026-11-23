@@ -15,24 +15,34 @@ try:
     from sentry_sdk.integrations.asyncio import AsyncioIntegration
     from sentry_sdk.integrations.logging import LoggingIntegration
 
-    sentry_sdk.init(
-        dsn=os.getenv(
-            "SENTRY_DSN",
-            "https://dd5051420c5e14116bdd3addf5d8bb62@o4507525754060800.ingest.us.sentry.io/4511429590188032",
-        ),
-        environment=os.getenv("APP_ENV", "production"),
-        integrations=[
-            AsyncioIntegration(),
-            LoggingIntegration(level=logging.INFO, event_level=logging.ERROR),
-        ],
-        traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.2")),
-        # Continuous profiling. Transaction-based profiles_sample_rate is deprecated.
-        profile_session_sample_rate=float(
-            os.getenv("SENTRY_PROFILES_SAMPLE_RATE", "0.2")
-        ),
-        profile_lifecycle="trace",
-        release=os.getenv("SENTRY_RELEASE"),
-    )
+    # Telemetry is opt-in via SENTRY_DSN, with no literal DSN fallback.
+    # CityBot2 is a public repo: a hardcoded DSN here means anyone who clones
+    # it and runs main.py reports their own crashes into
+    # rosenberg-digital/citybot2, tagged environment=production. On 2026-11-23
+    # two third-party EC2 repo-sweepers did exactly that from
+    # /fast/sweep-work/ericrosenberg1__CityBot2 and filed CITYBOT2-2
+    # (ModuleNotFoundError: blueskysocial, which requirements.txt omits by
+    # design -- see the Dockerfile / install.sh --no-deps step).
+    # An unset or empty DSN leaves the SDK inert; tests rely on that too
+    # (tests/conftest.py sets SENTRY_DSN="").
+    _sentry_dsn = os.getenv("SENTRY_DSN")
+    if _sentry_dsn:
+        sentry_sdk.init(
+            dsn=_sentry_dsn,
+            environment=os.getenv("APP_ENV", "production"),
+            integrations=[
+                AsyncioIntegration(),
+                LoggingIntegration(level=logging.INFO, event_level=logging.ERROR),
+            ],
+            traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.2")),
+            # Continuous profiling. Transaction-based profiles_sample_rate is
+            # deprecated.
+            profile_session_sample_rate=float(
+                os.getenv("SENTRY_PROFILES_SAMPLE_RATE", "0.2")
+            ),
+            profile_lifecycle="trace",
+            release=os.getenv("SENTRY_RELEASE"),
+        )
 except ImportError:
     pass
 
