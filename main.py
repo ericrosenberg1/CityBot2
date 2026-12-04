@@ -11,9 +11,7 @@ from logging.handlers import RotatingFileHandler
 # SENTRY — initialized FIRST so errors during subsequent imports are captured.
 # =============================================================================
 try:
-    import sentry_sdk
-    from sentry_sdk.integrations.asyncio import AsyncioIntegration
-    from sentry_sdk.integrations.logging import LoggingIntegration
+    from sentry_setup import init_sentry
 
     # Telemetry is opt-in via SENTRY_DSN, with no literal DSN fallback.
     # CityBot2 is a public repo: a hardcoded DSN here means anyone who clones
@@ -27,22 +25,7 @@ try:
     # (tests/conftest.py sets SENTRY_DSN="").
     _sentry_dsn = os.getenv("SENTRY_DSN")
     if _sentry_dsn:
-        sentry_sdk.init(
-            dsn=_sentry_dsn,
-            environment=os.getenv("APP_ENV", "production"),
-            integrations=[
-                AsyncioIntegration(),
-                LoggingIntegration(level=logging.INFO, event_level=logging.ERROR),
-            ],
-            traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.2")),
-            # Continuous profiling. Transaction-based profiles_sample_rate is
-            # deprecated.
-            profile_session_sample_rate=float(
-                os.getenv("SENTRY_PROFILES_SAMPLE_RATE", "0.2")
-            ),
-            profile_lifecycle="trace",
-            release=os.getenv("SENTRY_RELEASE"),
-        )
+        init_sentry(_sentry_dsn)
 except ImportError:
     pass
 

@@ -36,7 +36,7 @@ urllib3>=2.8.0
 zipp>=4.1.1
 
 # Error + performance monitoring
-sentry-sdk>=2.72.0
+sentry-sdk>=3.0.2,<4
 
 # Web dashboard
 fastapi>=0.153.0
