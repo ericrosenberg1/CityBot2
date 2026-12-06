@@ -83,6 +83,7 @@ def app():
     @api.post("/boom")
     async def boom():
         password = LOCAL_MARKER  # noqa: F841, a frame local with a sensitive name
+        request = f"POST /boom?token={QUERY_MARKER}"  # noqa: F841, a `request` local carries the query string
         log.info("an info line for the breadcrumb trail")
         raise RuntimeError("boom")
 
@@ -148,6 +149,24 @@ def test_frame_locals_are_filtered_by_name(capture, app):
     sentry_sdk.flush()
     wire = json.dumps(capture.payloads(), default=str)
     assert LOCAL_MARKER not in wire
+
+
+def test_frame_locals_hold_no_request_data(capture, app):
+    """Frame locals are in the wire here, unlike text(). Starlette's ASGI
+    `scope` and `conn` locals carry the query string, every header, and the
+    cookies, and a `request` local carries its path and query string. The
+    SDK's default denylist has no term for any of the three."""
+    _post_boom(app)
+    sentry_sdk.flush()
+    wire = json.dumps(capture.payloads(), default=str)
+    for marker in (
+        QUERY_MARKER,
+        COOKIE_MARKER,
+        HEADER_MARKER,
+        BODY_MARKER,
+        "203.0.113.77",
+    ):
+        assert marker not in wire, marker
 
 
 def test_logger_error_and_exception_make_events(capture):

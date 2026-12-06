@@ -21,7 +21,15 @@ DATA_COLLECTION = {
     "http_headers": {"request": {"mode": "off"}},
     "cookies": {"mode": "off"},
     "url_query_params": {"mode": "off"},
-    "stack_frame_variables": {"mode": "denylist"},
+    # The SDK's denylist filters locals named like password, token, key and
+    # session. A `request` local still serialises with its path and query
+    # string, and Starlette's ASGI `scope` and `conn` locals carry the query
+    # string, every header, and the cookies, so filter those and the other
+    # names that hold user input too.
+    "stack_frame_variables": {
+        "mode": "denylist",
+        "terms": ["request", "scope", "conn", "email", "cookie", "header", "body"],
+    },
 }
 
 
@@ -53,6 +61,9 @@ def init_sentry(dsn, **overrides):
         ),
         "profile_lifecycle": "trace",
         "data_collection": DATA_COLLECTION,
+        # Still valid in 3.x. http_bodies=[] already drops bodies, this keeps
+        # the integrations from reading them at all.
+        "max_request_body_size": "never",
         "release": os.getenv("SENTRY_RELEASE"),
     }
     kwargs.update(overrides)
