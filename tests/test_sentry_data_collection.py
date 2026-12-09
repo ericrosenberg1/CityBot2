@@ -82,8 +82,9 @@ def app():
 
     @api.post("/boom")
     async def boom():
-        password = LOCAL_MARKER  # noqa: F841, a frame local with a sensitive name
-        request = f"POST /boom?token={QUERY_MARKER}"  # noqa: F841, a `request` local carries the query string
+        # Frame locals the scrubber must drop: a sensitive name, and a `request` local with the query string.
+        password = LOCAL_MARKER  # noqa: F841  # pylint: disable=unused-variable
+        request = f"POST /boom?token={QUERY_MARKER}"  # noqa: F841  # pylint: disable=unused-variable
         log.info("an info line for the breadcrumb trail")
         raise RuntimeError("boom")
 
