@@ -19,6 +19,11 @@
 
         <form method="post" action="/setup">
             <div class="form-group">
+                <label for="setup_code">Setup Code</label>
+                <input type="text" id="setup_code" name="setup_code" required autocomplete="off" spellcheck="false">
+                <small style="color:var(--text-muted);">We printed this code in the server log at startup.</small>
+            </div>
+            <div class="form-group">
                 <label for="display_name">Display Name</label>
                 <input type="text" id="display_name" name="display_name" placeholder="Your name">
             </div>

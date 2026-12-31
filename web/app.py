@@ -44,6 +44,7 @@ from web.auth import (
     generate_invite_token,
     has_role,
     hash_password,
+    setup_code,
     validate_session_token,
     verify_password,
 )
@@ -597,11 +598,14 @@ async def subscribe_submit(request: Request, email: str = Form(...)):
     # the link /confirm/{confirm_token}. Email sending is not yet implemented;
     # the confirmation token is saved to the database but no email is dispatched.
     # Configure EMAIL_SMTP_HOST/PORT/USER/PASSWORD in credentials.env and add
-    # an smtplib/aiosmtplib call here before redirecting.
+    # an smtplib/aiosmtplib call here before redirecting. Never show the token
+    # on the page: anyone can type someone else's address here, and the token
+    # proves the reader owns the inbox.
     resp = RedirectResponse("/subscribe", status_code=303)
     _flash(
         resp,
-        f"Please check your email to confirm your subscription. (Email delivery not yet configured — confirmation link: /confirm/{confirm_token})",
+        "We saved your address. We can't send confirmation emails yet, so your subscription "
+        "isn't active.",
     )
     return resp
 
@@ -711,9 +715,23 @@ async def setup_submit(
     display_name: str = Form(""),
     password: str = Form(...),
     confirm_password: str = Form(...),
+    code: str = Form("", alias="setup_code"),
 ):
     if user_count() > 0:
         return RedirectResponse("/login", status_code=303)
+    ip = _client_ip(request)
+    if _login_rate_limited(ip):
+        ctx = _base_context(
+            request, error="Too many attempts. Please wait a few minutes and try again."
+        )
+        return templates.TemplateResponse(request, "setup.html", ctx, status_code=429)
+    # Compared as bytes, because compare_digest refuses non-ASCII text.
+    if not secrets.compare_digest(code.strip().encode(), setup_code().encode()):
+        _record_login_attempt(ip)
+        ctx = _base_context(
+            request, error="Wrong setup code. Find it in the server log."
+        )
+        return templates.TemplateResponse(request, "setup.html", ctx, status_code=403)
     if password != confirm_password:
         ctx = _base_context(request, error="Passwords do not match")
         return templates.TemplateResponse(request, "setup.html", ctx)

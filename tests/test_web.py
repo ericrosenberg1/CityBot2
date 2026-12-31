@@ -3,8 +3,8 @@ import secrets
 import pytest
 from fastapi.testclient import TestClient
 
-from database.models import PostQueue, User
-from web.auth import hash_password
+from database.models import EmailSubscriber, PostQueue, User
+from web.auth import hash_password, setup_code
 
 # Generated per run, so no password literal sits in the repo.
 TEST_PASSWORD = secrets.token_urlsafe(12)
@@ -119,3 +119,63 @@ def test_post_now_hands_item_to_the_bot(db, client):
             "immediate",
             0,
         )
+
+
+def setup_form(**fields):
+    return {
+        "email": "owner@example.com",
+        "password": TEST_PASSWORD,
+        "confirm_password": TEST_PASSWORD,
+        **fields,
+    }
+
+
+def test_setup_needs_the_code_from_the_server_log(db, client):
+    page = client.get("/setup").text
+    assert 'name="setup_code"' in page and setup_code() not in page
+    for fields in ({}, {"setup_code": ""}, {"setup_code": "wrong-é"}):
+        response = client.post(
+            "/setup", data=setup_form(**fields), follow_redirects=False
+        )
+        assert response.status_code == 403
+        assert setup_code() not in response.text
+    with db.Session() as session:
+        assert session.query(User).count() == 0
+
+    response = client.post(
+        "/setup",
+        data=setup_form(setup_code=f" {setup_code()} "),
+        follow_redirects=False,
+    )
+    assert response.headers["location"] == "/admin/dashboard"
+    with db.Session() as session:
+        assert session.query(User).one().role == "superadmin"
+
+
+def test_setup_code_guesses_are_limited(db, client):
+    codes = [
+        client.post("/setup", data=setup_form(setup_code=f"guess{i}")).status_code
+        for i in range(9)
+    ]
+    assert codes == [403] * 8 + [429]
+
+
+def test_startup_logs_the_setup_code_only_until_an_admin_exists(db, web, caplog):
+    from citybot.__main__ import log_setup_code
+
+    caplog.set_level("INFO", logger="CityBot2")
+    log_setup_code()
+    assert setup_code() in caplog.text
+    caplog.clear()
+    add_user(db, "admin@example.com", "superadmin")
+    log_setup_code()
+    assert setup_code() not in caplog.text
+
+
+def test_subscribe_never_shows_the_confirm_token(db, client):
+    response = client.post("/subscribe", data={"email": "someone@example.com"})
+    with db.Session() as session:
+        token = session.query(EmailSubscriber).one().confirm_token
+    assert token not in response.text
+    assert all(token not in str(r.headers) for r in response.history)
+    assert "We saved your address" in response.text

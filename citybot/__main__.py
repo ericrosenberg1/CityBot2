@@ -57,10 +57,20 @@ def city_is_configured() -> bool:
     return bool(os.getenv("CITY_NAME"))
 
 
+def log_setup_code():
+    """Print the code /setup asks for, until someone creates the first admin."""
+    from web.app import user_count
+    from web.auth import setup_code
+
+    if user_count() == 0:
+        logger.info("Setup code for /setup: %s", setup_code())
+
+
 def run_web():
     """Start the FastAPI web server (blocks)."""
     import uvicorn
 
+    log_setup_code()
     port = int(os.getenv("CITYBOT_PORT", "8080"))
     uvicorn.run(
         "web.app:app",
