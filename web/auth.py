@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import hmac
 import secrets
 from pathlib import Path
 
@@ -17,6 +18,16 @@ def get_secret_key():
     SECRET_KEY_PATH.parent.mkdir(exist_ok=True)
     SECRET_KEY_PATH.write_text(key)
     return key
+
+
+def setup_code() -> str:
+    """The code /setup asks for before it creates the first admin. Derived from the app's
+    secret key, so a restart keeps the same code. __main__ prints it in the server log, which
+    only the person who installed the app can read."""
+    digest = hmac.new(
+        get_secret_key().encode("utf-8"), b"citybot2-setup", hashlib.sha256
+    )
+    return digest.hexdigest()[:20]
 
 
 _fernet = None
